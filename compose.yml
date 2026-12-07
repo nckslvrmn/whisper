@@ -25,7 +25,7 @@ services:
       start_period: 5s
       retries: 3
     volumes:
-    - /home/nsilverman/.aws:/home/whisper/.aws/:ro
+    - /mnt/ssd/apps/aws:/home/whisper/.aws/:ro
     # GCP: mount service account key
     # - ./gcp-credentials:/config:ro
     # Local: mount persistent data directory writable by UID/GID 1000
