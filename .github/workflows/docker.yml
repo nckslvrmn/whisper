@@ -48,18 +48,3 @@ jobs:
           VERSION=${{ github.ref_name }}
           REVISION=${{ github.sha }}
           SOURCE=${{ github.server_url }}/${{ github.repository }}
-
-  deploy:
-    needs: push-whisper-image
-    runs-on: [self-hosted]
-    permissions:
-      contents: read
-    steps:
-    - uses: actions/checkout@v7
-    - uses: nckslvrmn/docker-compose-deploy@main
-      with:
-        file: compose.yml
-      env:
-        S3_BUCKET: ${{ secrets.S3_BUCKET }}
-        DYNAMO_TABLE: ${{ secrets.DYNAMO_TABLE }}
-        WHISPER_VERSION: ${{ github.ref_name }}
