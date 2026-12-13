@@ -35,8 +35,8 @@ services:
     - "traefik.http.routers.whisper.rule=Host(`whisper.slvr.io`)"
     - "traefik.http.routers.whisper.entrypoints=public"
     networks:
-    - traefik
+    - traefik_public
 
 networks:
-  traefik:
+  traefik_public:
     external: true
