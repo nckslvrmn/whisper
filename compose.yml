@@ -34,6 +34,7 @@ services:
     - "traefik.enable=true"
     - "traefik.http.routers.whisper.rule=Host(`whisper.slvr.io`)"
     - "traefik.http.routers.whisper.entrypoints=public"
+    - "traefik.http.services.whisper.loadbalancer.server.port=8081"
     networks:
     - traefik_public
 
