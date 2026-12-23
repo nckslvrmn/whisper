@@ -4,13 +4,8 @@ RUN apk add --no-cache brotli binaryen && \
     cargo install wasm-bindgen-cli --version 0.2.128 --locked
 WORKDIR /src/wasm
 COPY wasm/Cargo.toml wasm/Cargo.lock ./
-RUN mkdir src && \
-    printf 'pub fn warm_dependencies() {}\n' > src/lib.rs && \
-    cargo build --release --target wasm32-unknown-unknown && \
-    rm -rf src
 COPY wasm/src ./src
-RUN touch src/lib.rs && \
-    cargo build --release --target wasm32-unknown-unknown && \
+RUN cargo build --locked --release --target wasm32-unknown-unknown && \
     wasm-bindgen --target web --no-typescript --force-enable-abort-handler --out-name crypto \
         --out-dir /wasm_out/ \
         target/wasm32-unknown-unknown/release/whisper_crypto.wasm && \
@@ -18,30 +13,29 @@ RUN touch src/lib.rs && \
     gzip -9 -k -f /wasm_out/crypto_bg.wasm && \
     brotli -9 -k -f /wasm_out/crypto_bg.wasm
 
-FROM mirror.gcr.io/library/golang:1.27-alpine3.24 AS go-builder
+FROM mirror.gcr.io/library/golang:1.27-alpine3.24 AS go-base
 RUN apk add --no-cache ca-certificates musl-dev g++
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY cmd ./cmd
-COPY internal ./internal
-COPY pkg ./pkg
-COPY web ./web
-COPY --from=wasm-builder /wasm_out/crypto.js ./web/static/crypto.js
-COPY --from=wasm-builder /wasm_out/crypto_bg.wasm ./web/static/crypto_bg.wasm
-COPY --from=wasm-builder /wasm_out/crypto_bg.wasm.gz ./web/static/crypto_bg.wasm.gz
-COPY --from=wasm-builder /wasm_out/crypto_bg.wasm.br ./web/static/crypto_bg.wasm.br
-RUN CGO_ENABLED=1 go build \
-        -tags "osusergo,netgo,sqlite_omit_load_extension" \
-        -trimpath \
-        -ldflags='-linkmode external -extldflags "-static"' \
-        -o whisper ./cmd/server/main.go
+
+FROM go-base AS runtime-files
 RUN mkdir -p /runtime/etc/ssl/certs /runtime/home/whisper /runtime/data /runtime/tmp && \
     cp /etc/ssl/certs/ca-certificates.crt /runtime/etc/ssl/certs/ca-certificates.crt && \
     printf 'whisper:x:1000:1000:Whisper:/home/whisper:/sbin/nologin\n' > /runtime/etc/passwd && \
     printf 'whisper:x:1000:\n' > /runtime/etc/group && \
     chown -R 1000:1000 /runtime/home/whisper /runtime/data /runtime/tmp && \
     chmod 1777 /runtime/tmp
+
+FROM go-base AS go-builder
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd ./cmd
+COPY internal ./internal
+COPY pkg ./pkg
+RUN CGO_ENABLED=1 go build -mod=readonly \
+        -tags "osusergo,netgo,sqlite_omit_load_extension" \
+        -trimpath \
+        -ldflags='-s -w -linkmode external -extldflags "-static"' \
+        -o whisper ./cmd/server/main.go
 
 FROM scratch
 ARG VERSION=dev
@@ -55,8 +49,9 @@ LABEL org.opencontainers.image.title="Whisper" \
       org.opencontainers.image.licenses="MIT"
 ENV HOME=/home/whisper
 ENV TMPDIR=/tmp
-COPY --from=go-builder /runtime/ /
-COPY --from=go-builder /src/web /web/
+COPY --from=runtime-files /runtime/ /
+COPY web/ /web/
+COPY --from=wasm-builder /wasm_out/ /web/static/
 COPY --from=go-builder --chmod=0755 /src/whisper /whisper
 USER 1000:1000
 
